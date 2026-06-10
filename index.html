@@ -1,0 +1,580 @@
+<!DOCTYPE html>
+<html lang="en" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hillside Secondary School Portal - Premium MSCE</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        .blur-md { filter: blur(12px); }
+        .transition-all { transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .dark ::-webkit-scrollbar-thumb { background: #475569; }
+    </style>
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-app.js";
+        import { getAnalytics } from "https://www.gstatic.com/firebasejs/12.14.0/firebase-analytics.js";
+        const firebaseConfig = {
+            apiKey: "AIzaSyAZ5z5x_YsgR_lnODnM-T1sg1HXtqr7ruQ",
+            authDomain: "hillside-portal-bd168.firebaseapp.com",
+            projectId: "hillside-portal-bd168",
+            storageBucket: "hillside-portal-bd168.firebasestorage.app",
+            messagingSenderId: "1002520788635",
+            appId: "1:1002520788635:web:5b6bd47790712217dc103e",
+            measurementId: "G-5FD4DQNVRJ"
+        };
+        const app = initializeApp(firebaseConfig);
+        getAnalytics(app);
+    </script>
+</head>
+<body class="bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-100 transition-colors duration-200 min-h-screen font-sans antialiased">
+
+    <div id="app">
+        <div class="absolute top-4 right-4 z-50">
+            <button onclick="toggleDarkMode()" class="p-2.5 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-full shadow-md hover:bg-slate-100 dark:hover:bg-slate-700 transition-all cursor-pointer">
+                <i data-lucide="moon" id="theme-icon" class="w-5 h-5 text-slate-600 dark:text-amber-400"></i>
+            </button>
+        </div>
+
+        <main class="flex flex-col items-center justify-center min-h-screen p-4 md:p-8" id="main-content">
+            </main>
+    </div>
+
+    <div id="custom-modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4 z-50 hidden">
+        <div class="bg-white dark:bg-slate-800 rounded-2xl w-full max-w-sm p-5 border border-slate-100 dark:border-slate-700 shadow-xl space-y-4">
+            <h3 id="modal-title" class="font-bold text-base">Select Item</h3>
+            <input type="text" id="modal-search" placeholder="Type to filter..." oninput="filterModalList()" class="w-full px-3 py-2 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-teal-500">
+            <div id="modal-items" class="max-h-60 overflow-y-auto space-y-1 pr-1 text-sm font-medium"></div>
+            <button onclick="closeCustomModal()" class="w-full py-2 bg-slate-100 dark:bg-slate-700 font-bold rounded-xl text-xs cursor-pointer">Cancel</button>
+        </div>
+    </div>
+
+    <script>
+        // --- 1. CORE DATA DICTIONARIES (MALAWIAN MSCE BUILT-INS) ---
+        const builtInSubjects = [
+            { id: "eng", name: "English", multiPaper: true },
+            { id: "mat", name: "Mathematics", multiPaper: false },
+            { id: "chi", name: "Chichewa", multiPaper: true },
+            { id: "phy", name: "Physics", multiPaper: false },
+            { id: "che", name: "Chemistry", multiPaper: false },
+            { id: "bio", name: "Biology", multiPaper: false },
+            { id: "geo", name: "Geography", multiPaper: false },
+            { id: "agr", name: "Agriculture", multiPaper: false },
+            { id: "soc", name: "Social & Lifeskills", multiPaper: false }
+        ];
+
+        const defaultProfiles = [
+            { id: "ADMIN01", name: "Principal Benson", role: "admin", password: "password123" },
+            { id: "TEA01", name: "Mr. Phiri", role: "teacher", password: "password123" },
+            { id: "STU01", name: "Chikondi Banda", role: "student", password: "password123", class: "Form 4" },
+            { id: "STU02", name: "Limbani Kachale", role: "student", password: "password123", class: "Form 4" },
+            { id: "STU03", name: "Tiame Chimwaza", role: "student", password: "password123", class: "Form 4" }
+        ];
+
+        const defaultResults = [
+            { id: 1, studentId: "STU01", subject: "Mathematics", total: 85, points: 1, grade: "Distinction (Excellent)", status: "published" },
+            { id: 2, studentId: "STU01", subject: "English", isMulti: true, p1: 70, p2: 80, p3: 75, total: 75, points: 1, grade: "Distinction (Excellent)", status: "published" },
+            { id: 3, studentId: "STU02", subject: "Chichewa", isMulti: true, p1: 60, p2: 55, p3: 62, total: 59, points: 5, grade: "Credit", status: "pending" },
+            { id: 4, studentId: "STU03", subject: "Biology", total: 68, points: 3, grade: "Credit", status: "published" }
+        ];
+
+        const defaultFeed = [
+            { id: 1, author: "Principal Benson", content: "Welcome to Hillside Academic Portal. Teachers can now populate terminal portfolios.", likes: 12, comments: [] }
+        ];
+
+        // Instantiation fallbacks
+        if (!localStorage.getItem('h_profiles')) localStorage.setItem('h_profiles', JSON.stringify(defaultProfiles));
+        if (!localStorage.getItem('h_results')) localStorage.setItem('h_results', JSON.stringify(defaultResults));
+        if (!localStorage.getItem('h_feed')) localStorage.setItem('h_feed', JSON.stringify(defaultFeed));
+
+        let currentUser = null;
+        let hideGrades = true;
+        
+        // Modal state controllers
+        let activeModalTargetField = "";
+        let currentModalData = [];
+
+        // --- 2. DARK MODE CONTROL ---
+        function toggleDarkMode() {
+            const html = document.documentElement;
+            const icon = document.getElementById('theme-icon');
+            if (html.classList.contains('dark')) {
+                html.classList.remove('dark');
+                icon.setAttribute('data-lucide', 'moon');
+            } else {
+                html.classList.add('dark');
+                icon.setAttribute('data-lucide', 'sun');
+            }
+            lucide.createIcons();
+        }
+
+        // --- 3. MALAWI MSCE SCORING ENGINE ---
+        function runMSCEGrading(total) {
+            if (total >= 75) return { points: 1, grade: "Distinction (Excellent)" };
+            if (total >= 70) return { points: 2, grade: "Distinction (Very Good)" };
+            if (total >= 65) return { points: 3, grade: "Credit" };
+            if (total >= 60) return { points: 4, grade: "Credit" };
+            if (total >= 55) return { points: 5, grade: "Credit" };
+            if (total >= 50) return { points: 6, grade: "Credit" };
+            if (total >= 45) return { points: 7, grade: "Pass" };
+            if (total >= 40) return { points: 8, grade: "Pass" };
+            return { points: 9, grade: "Fail" };
+        }
+
+        // --- 4. ENGINE ROUTER ---
+        function navigate(view) {
+            const main = document.getElementById('main-content');
+            switch(view) {
+                case 'login': main.innerHTML = renderLogin(); break;
+                case 'student': main.innerHTML = renderStudentPanel(); break;
+                case 'teacher': main.innerHTML = renderTeacherPanel(); break;
+                case 'admin': main.innerHTML = renderAdminPanel(); break;
+            }
+            lucide.createIcons();
+        }
+
+        // --- 5. CLEAN DROPDOWN MODAL LOGIC ---
+        function openCustomSelect(title, fieldId, dataItems) {
+            activeModalTargetField = fieldId;
+            currentModalData = dataItems;
+            document.getElementById('modal-title').innerText = title;
+            document.getElementById('modal-search').value = "";
+            document.getElementById('custom-modal').classList.remove('hidden');
+            filterModalList();
+        }
+
+        function filterModalList() {
+            const query = document.getElementById('modal-search').value.toLowerCase();
+            const container = document.getElementById('modal-items');
+            const filtered = currentModalData.filter(item => item.label.toLowerCase().includes(query));
+            
+            container.innerHTML = filtered.map(item => `
+                <div onclick="selectModalItem('${item.value}', '${item.label}')" class="p-2.5 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg cursor-pointer transition-colors text-slate-700 dark:text-slate-200">
+                    ${item.label}
+                </div>
+            `).join('');
+            if(filtered.length === 0) container.innerHTML = `<p class="p-2 text-xs text-slate-400">No results found.</p>`;
+        }
+
+        function selectModalItem(val, label) {
+            const targetBtn = document.getElementById(activeModalTargetField);
+            targetBtn.setAttribute('data-value', val);
+            targetBtn.innerText = label;
+            closeCustomModal();
+            
+            if(activeModalTargetField === 'btn-select-subject') {
+                adjustTeacherFormLayout(val);
+            }
+        }
+
+        function closeCustomModal() {
+            document.getElementById('custom-modal').classList.add('hidden');
+        }
+
+        function adjustTeacherFormLayout(subjectId) {
+            const sub = builtInSubjects.find(s => s.id === subjectId);
+            const container = document.getElementById('dynamic-inputs-container');
+            if(sub && sub.multiPaper) {
+                container.innerHTML = `
+                    <div class="grid grid-cols-3 gap-2">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-400 uppercase mb-1">Paper 1</label>
+                            <input type="number" id="p1-score" max="100" class="w-full p-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-mono font-bold">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-400 uppercase mb-1">Paper 2</label>
+                            <input type="number" id="p1-score-2" max="100" class="w-full p-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-mono font-bold">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-400 uppercase mb-1">Paper 3</label>
+                            <input type="number" id="p1-score-3" max="100" class="w-full p-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-mono font-bold">
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-slate-400 italic">Scores are averaged natively onto standard MSCE aggregates.</p>
+                `;
+            } else {
+                container.innerHTML = `
+                    <div>
+                        <label class="block text-xs font-bold text-slate-400 uppercase mb-1">Total Exam Score (0 - 100)</label>
+                        <input type="number" id="single-score" max="100" class="w-full p-2.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-mono font-bold">
+                    </div>
+                `;
+            }
+        }
+
+        // --- 6. RENDER SUB-SYSTEM TEMPLATES ---
+        function renderLogin() {
+            return `
+                <div class="bg-white dark:bg-slate-800 p-8 rounded-2xl shadow-xl w-full max-w-md border border-slate-100 dark:border-slate-700">
+                    <div class="text-center mb-6">
+                        <h2 class="text-2xl font-black tracking-tight text-teal-600 dark:text-teal-400">HILLSIDE SECONDARY</h2>
+                        <p class="text-xs text-slate-400 uppercase tracking-widest mt-1">Institutional Portal</p>
+                    </div>
+                    <div class="space-y-4">
+                        <input type="text" id="log-id" placeholder="User ID / Assignment Number" class="w-full p-3.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium">
+                        <input type="password" id="log-pwd" placeholder="Password Access Token" class="w-full p-3.5 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium">
+                        <button onclick="executeLogin()" class="w-full py-3.5 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl transition-all cursor-pointer shadow-md">Enter Dashboard</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderSearchHeader(placeholderText, filterFunctionCall) {
+            return `
+                <div class="flex gap-2 items-center w-full bg-slate-100 dark:bg-slate-900/50 p-2 rounded-xl border border-slate-200 dark:border-slate-800">
+                    <i data-lucide="search" class="w-4 h-4 text-slate-400 ml-2"></i>
+                    <input type="text" id="global-search-bar" oninput="${filterFunctionCall}(this.value)" placeholder="${placeholderText}" class="flex-1 bg-transparent border-none outline-none text-sm font-medium px-2">
+                </div>
+            `;
+        }
+
+        function renderHomefeed() {
+            const feed = JSON.parse(localStorage.getItem('h_feed'));
+            return `
+                <div class="bg-white dark:bg-slate-800 rounded-2xl p-5 border border-slate-100 dark:border-slate-700 space-y-4 shadow-xs">
+                    <h2 class="text-base font-bold flex items-center gap-2"><i data-lucide="rss" class="text-teal-500 w-5 h-5"></i> Notice Feed</h2>
+                    <div class="space-y-3 max-h-[460px] overflow-y-auto pr-1">
+                        ${feed.map(item => `
+                            <div class="bg-slate-50 dark:bg-slate-900/40 p-4 rounded-xl space-y-2 border border-slate-100 dark:border-slate-800/80">
+                                <span class="font-bold text-xs text-teal-600 dark:text-teal-400">${item.author}</span>
+                                <p class="text-xs leading-relaxed font-medium">${item.content}</p>
+                                <div class="flex items-center gap-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-[11px] font-bold text-slate-400">
+                                    <button onclick="likePost(${item.id})" class="flex items-center gap-1 hover:text-rose-500 cursor-pointer text-rose-500"><i data-lucide="heart" class="w-3.5 h-3.5 fill-rose-500"></i> ${item.likes}</button>
+                                </div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- REAL-TIME LIVE KEYBOARD FILTERS (SEARCHES BY STUDENT NAMES) ---
+        function filterStudentResultsList(query) {
+            const cleanQuery = query.toLowerCase();
+            const results = JSON.parse(localStorage.getItem('h_results')).filter(r => r.studentId === currentUser.id && r.status === 'published');
+            const targetTable = document.getElementById('student-table-body');
+            
+            // For the logged-in student, search can filter their view by subject query
+            const filtered = results.filter(r => r.subject.toLowerCase().includes(cleanQuery));
+            
+            targetTable.innerHTML = filtered.map(r => `
+                <tr class="border-b border-slate-100 dark:border-slate-700/60 font-medium">
+                    <td class="p-4 font-bold text-slate-900 dark:text-white">${r.subject} ${r.isMulti ? '<span class="text-[10px] font-normal text-slate-400 block">(Paper 1/2/3 Composite)</span>' : ''}</td>
+                    <td class="p-4 text-center font-mono text-teal-500 font-bold ${hideGrades ? 'blur-md bg-slate-200 dark:bg-slate-700 text-transparent' : ''}">${r.total}%</td>
+                    <td class="p-4 text-center font-bold font-mono"><span class="${hideGrades ? 'blur-md bg-slate-200 dark:bg-slate-700 text-transparent' : 'text-amber-500'}">Point ${r.points}</span></td>
+                    <td class="p-4 italic text-slate-400 text-xs">${r.grade}</td>
+                </tr>
+            `).join('');
+        }
+
+        function filterTeacherRegistryList(query) {
+            const cleanQuery = query.toLowerCase();
+            const allProfiles = JSON.parse(localStorage.getItem('h_profiles'));
+            const students = allProfiles.filter(p => p.role === 'student');
+            const results = JSON.parse(localStorage.getItem('h_results'));
+            const targetContainer = document.getElementById('teacher-registry-body');
+
+            // MATCH SEARCH QUERY AGAINST STUDENT NAME OR STUDENT ID ONLY
+            const filtered = results.filter(r => {
+                const studentProfile = students.find(s => s.id === r.studentId);
+                const studentName = studentProfile ? studentProfile.name.toLowerCase() : "";
+                return studentName.includes(cleanQuery) || r.studentId.toLowerCase().includes(cleanQuery);
+            });
+
+            targetContainer.innerHTML = filtered.map(r => {
+                const st = students.find(s => s.id === r.studentId);
+                return `
+                    <div class="py-3 flex justify-between items-center text-xs md:text-sm font-medium">
+                        <div>
+                            <p class="font-bold text-slate-900 dark:text-white">${st ? st.name : r.studentId} <span class="text-slate-400 font-normal">(${r.studentId})</span></p>
+                            <p class="text-xs text-slate-400">${r.subject} &bull; Total Aggregate: ${r.total}% [MSCE Point ${r.points}]</p>
+                        </div>
+                        <div>
+                            <span class="px-2 py-1 text-[10px] font-bold uppercase rounded ${r.status === 'published' ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40' : 'bg-amber-50 text-amber-600 dark:bg-amber-950/40'}">${r.status}</span>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function filterAdminUsersList(query) {
+            const cleanQuery = query.toLowerCase();
+            const profiles = JSON.parse(localStorage.getItem('h_profiles')).filter(p => p.role !== 'admin');
+            const targetContainer = document.getElementById('admin-profiles-body');
+
+            // MATCH SEARCH QUERY AGAINST USERS' NAMES
+            const filtered = profiles.filter(p => p.name.toLowerCase().includes(cleanQuery) || p.id.toLowerCase().includes(cleanQuery));
+
+            targetContainer.innerHTML = filtered.map(p => `
+                <div class="py-3 flex justify-between items-center text-xs md:text-sm font-medium">
+                    <div>
+                        <p class="font-black text-slate-900 dark:text-white">${p.name} <span class="text-xs font-normal text-slate-400">(${p.id})</span></p>
+                        <p class="text-xs text-slate-400 font-bold uppercase tracking-wider text-teal-600 mt-0.5">${p.role} &bull; ${p.class || 'Faculty context domain'}</p>
+                    </div>
+                    <button onclick="deleteUserAccount('${p.id}')" class="px-3 py-1 bg-red-50 hover:bg-red-100 dark:bg-red-950/20 text-red-600 dark:text-red-400 text-xs font-bold rounded-lg flex items-center gap-1 cursor-pointer transition-all"><i data-lucide="user-x" class="w-3.5 h-3.5"></i> Remove User</button>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function renderStudentPanel() {
+            return `
+                <div class="w-full max-w-6xl grid md:grid-cols-3 gap-8">
+                    <div class="md:col-span-2 space-y-6">
+                        <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-100 dark:border-slate-700 flex justify-between items-center shadow-xs">
+                            <div>
+                                <span class="text-xs font-bold text-teal-500 uppercase tracking-widest">Student Portal</span>
+                                <h1 class="text-2xl font-black mt-0.5">${currentUser.name}</h1>
+                                <p class="text-xs text-slate-400 font-mono">${currentUser.class} &bull; Registry ID: ${currentUser.id}</p>
+                            </div>
+                            <div class="flex gap-2">
+                                <button onclick="toggleGradeBlur()" class="p-2.5 bg-slate-100 dark:bg-slate-700 rounded-xl cursor-pointer"><i data-lucide="${hideGrades ? 'eye' : 'eye-off'}" class="w-5 h-5"></i></button>
+                                <button onclick="executeLogout()" class="p-2.5 bg-red-50 dark:bg-red-950/30 text-red-500 rounded-xl cursor-pointer"><i data-lucide="log-out" class="w-5 h-5"></i></button>
+                            </div>
+                        </div>
+
+                        ${renderSearchHeader("Search your courses...", "filterStudentResultsList")}
+
+                        <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700 overflow-hidden shadow-xs">
+                            <div class="p-4 border-b border-slate-100 dark:border-slate-700">
+                                <h3 class="font-bold text-sm uppercase text-slate-400 tracking-wider">Report Metrics Matrix</h3>
+                            </div>
+                            <table class="w-full text-left text-xs md:text-sm">
+                                <thead>
+                                    <tr class="bg-slate-50 dark:bg-slate-900/50 border-b border-slate-100 dark:border-slate-700 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
+                                        <th class="p-4">Subject</th>
+                                        <th class="p-4 text-center">Calculated Mark</th>
+                                        <th class="p-4 text-center">MSCE Points</th>
+                                        <th class="p-4">Status Class</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="student-table-body">
+                                    </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div>${renderHomefeed()}</div>
+                </div>
+            `;
+        }
+
+        function renderTeacherPanel() {
+            return `
+                <div class="w-full max-w-6xl grid md:grid-cols-3 gap-8">
+                    <div class="md:col-span-2 space-y-6">
+                        <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-100 dark:border-slate-700 flex justify-between items-center shadow-xs">
+                            <div>
+                                <span class="text-xs font-bold text-teal-500 uppercase tracking-widest">Faculty Management Console</span>
+                                <h1 class="text-2xl font-black mt-0.5">${currentUser.name}</h1>
+                            </div>
+                            <button onclick="executeLogout()" class="px-4 py-2 bg-red-50 dark:bg-red-950/20 text-red-500 font-bold rounded-xl text-xs flex items-center gap-1 cursor-pointer"><i data-lucide="log-out" class="w-4 h-4"></i> Sign Out</button>
+                        </div>
+
+                        <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-100 dark:border-slate-700 space-y-4 shadow-sm">
+                            <h3 class="font-bold text-sm uppercase tracking-wider flex items-center gap-1"><i data-lucide="plus-circle" class="text-teal-500"></i> Enter Student Term Marks</h3>
+                            
+                            <div class="grid md:grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-400 uppercase mb-1">Target Student</label>
+                                    <button id="btn-select-student" onclick="triggerStudentSelectModal()" data-value="" class="w-full text-left p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium transition-colors hover:bg-slate-100 dark:hover:bg-slate-800">
+                                        -- Click to Choose Student --
+                                    </button>
+                                </div>
+                                <div>
+                                    <label class="block text-xs font-bold text-slate-400 uppercase mb-1">Target Subject Matrix</label>
+                                    <button id="btn-select-subject" onclick="triggerSubjectSelectModal()" data-value="" class="w-full text-left p-3 bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-medium transition-colors hover:bg-slate-100 dark:hover:bg-slate-800">
+                                        -- Click to Choose Subject --
+                                    </button>
+                                </div>
+                            </div>
+
+                            <div id="dynamic-inputs-container" class="p-4 bg-slate-50/50 dark:bg-slate-900/30 rounded-xl border border-dashed border-slate-200 dark:border-slate-700">
+                                <p class="text-xs text-slate-400 text-center font-medium py-2">Select a subject first to view the correct layout.</p>
+                            </div>
+
+                            <button onclick="commitTeacherGrade()" class="w-full py-3 bg-teal-600 hover:bg-teal-700 text-white font-bold rounded-xl text-sm cursor-pointer transition-transform shadow-md">Submit to Admin Workflow</button>
+                        </div>
+
+                        ${renderSearchHeader("Search registry logs by student name...", "filterTeacherRegistryList")}
+
+                        <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700 overflow-hidden shadow-xs">
+                            <div class="p-4 border-b border-slate-100 dark:border-slate-700">
+                                <h3 class="font-bold text-xs uppercase tracking-wider text-slate-400">Class Registry Performance Audit Pipeline</h3>
+                            </div>
+                            <div class="p-4 divide-y divide-slate-100 dark:divide-slate-800" id="teacher-registry-body">
+                                </div>
+                        </div>
+                    </div>
+                    <div>${renderHomefeed()}</div>
+                </div>
+            `;
+        }
+
+        function renderAdminPanel() {
+            const pendingResults = JSON.parse(localStorage.getItem('h_results')).filter(r => r.status === 'pending');
+
+            return `
+                <div class="w-full max-w-6xl grid md:grid-cols-3 gap-8">
+                    <div class="md:col-span-2 space-y-6">
+                        <div class="bg-white dark:bg-slate-800 p-6 rounded-2xl border border-slate-100 dark:border-slate-700 flex justify-between items-center shadow-xs">
+                            <div>
+                                <span class="text-xs font-bold text-rose-500 uppercase tracking-widest">Administrative Center</span>
+                                <h1 class="text-xl font-black mt-0.5">Superuser Orchestration Hub</h1>
+                            </div>
+                            <button onclick="executeLogout()" class="px-4 py-2 bg-red-50 dark:bg-red-950/20 text-red-500 font-bold rounded-xl text-xs cursor-pointer">Sign Out</button>
+                        </div>
+
+                        <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700 overflow-hidden shadow-xs">
+                            <div class="p-4 bg-rose-50/40 dark:bg-rose-950/20 border-b border-slate-100 dark:border-slate-700">
+                                <h3 class="font-bold text-xs uppercase tracking-wider text-rose-600 dark:text-rose-400 flex items-center gap-1"><i data-lucide="shield-check" class="w-4 h-4"></i> Evaluation Approval Queue (${pendingResults.length})</h3>
+                            </div>
+                            <div class="p-4 divide-y divide-slate-100 dark:divide-slate-800">
+                                ${pendingResults.map(r => `
+                                    <div class="py-3.5 flex justify-between items-center text-xs md:text-sm font-medium">
+                                        <div>
+                                            <p class="font-bold text-slate-900 dark:text-white">Student ID: ${r.studentId} &bull; <span class="text-teal-600">${r.subject}</span></p>
+                                            <p class="text-xs text-slate-400 mt-0.5">
+                                                ${r.isMulti ? `Paper Breakdown: [P1: ${r.p1}% | P2: ${r.p2}% | P3: ${r.p3}%]` : `Direct Score entry Input`} 
+                                                &rarr; Final Aggregate: <strong class="text-slate-700 dark:text-slate-200">${r.total}% [MSCE Point ${r.points}]</strong>
+                                            </p>
+                                        </div>
+                                        <button onclick="approveResult(${r.id})" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold cursor-pointer shadow-xs transition-colors">Approve & Publish</button>
+                                    </div>
+                                `).join('')}
+                                ${pendingResults.length === 0 ? `<p class="p-4 text-center text-xs text-slate-400">No results pending evaluation approval workflows.</p>` : ''}
+                            </div>
+                        </div>
+
+                        ${renderSearchHeader("Search system profiles by student or teacher name...", "filterAdminUsersList")}
+
+                        <div class="bg-white dark:bg-slate-800 rounded-2xl border border-slate-100 dark:border-slate-700 overflow-hidden shadow-xs">
+                            <div class="p-4 border-b border-slate-100 dark:border-slate-700">
+                                <h3 class="font-bold text-xs uppercase tracking-wider text-slate-400 flex items-center gap-1"><i data-lucide="users" class="w-4 h-4"></i> User Accounts Registry System</h3>
+                            </div>
+                            <div class="p-4 divide-y divide-slate-100 dark:divide-slate-800" id="admin-profiles-body">
+                                </div>
+                        </div>
+                    </div>
+                    <div>${renderHomefeed()}</div>
+                </div>
+            `;
+        }
+
+        // --- 7. FUNCTION HANDLERS AND EVENT CONTROLLERS ---
+        function triggerStudentSelectModal() {
+            const students = JSON.parse(localStorage.getItem('h_profiles')).filter(p => p.role === 'student');
+            const mapItems = students.map(s => ({ value: s.id, label: `${s.name} (${s.id})` }));
+            openCustomSelect("Select Active Student", "btn-select-student", mapItems);
+        }
+
+        function triggerSubjectSelectModal() {
+            const mapItems = builtInSubjects.map(s => ({ value: s.id, label: s.name }));
+            openCustomSelect("Select Academic Subject", "btn-select-subject", mapItems);
+        }
+
+        function commitTeacherGrade() {
+            const studentId = document.getElementById('btn-select-student').getAttribute('data-value');
+            const subjectId = document.getElementById('btn-select-subject').getAttribute('data-value');
+            
+            if(!studentId || !subjectId) { alert('You must choose both an explicit student and subject target.'); return; }
+            
+            const subObj = builtInSubjects.find(s => s.id === subjectId);
+            let total = 0;
+            let payload = { id: Date.now(), studentId, subject: subObj.name, status: 'pending' };
+
+            if(subObj.multiPaper) {
+                const p1 = parseInt(document.getElementById('p1-score').value);
+                const p2 = parseInt(document.getElementById('p1-score-2').value);
+                const p3 = parseInt(document.getElementById('p1-score-3').value);
+                
+                if(isNaN(p1) || isNaN(p2) || isNaN(p3) || p1 > 100 || p2 > 100 || p3 > 100) { alert('Ensure all 3 papers have values from 0-100.'); return; }
+                
+                total = Math.round((p1 + p2 + p3) / 3);
+                payload = { ...payload, isMulti: true, p1, p2, p3 };
+            } else {
+                const scr = parseInt(document.getElementById('single-score').value);
+                if(isNaN(scr) || scr > 100 || scr < 0) { alert('Provide an exam matrix entry between 0 and 100.'); return; }
+                total = scr;
+                payload = { ...payload, isMulti: false };
+            }
+
+            const grading = runMSCEGrading(total);
+            payload.total = total;
+            payload.points = grading.points;
+            payload.grade = grading.grade;
+
+            let results = JSON.parse(localStorage.getItem('h_results'));
+            results.push(payload);
+            localStorage.setItem('h_results', JSON.stringify(results));
+
+            alert('Grade logged into registry securely and forwarded to Admin approval queue!');
+            if (currentUser.role === 'teacher') {
+                filterTeacherRegistryList("");
+                document.getElementById('btn-select-student').setAttribute('data-value', '');
+                document.getElementById('btn-select-student').innerText = '-- Click to Choose Student --';
+                document.getElementById('btn-select-subject').setAttribute('data-value', '');
+                document.getElementById('btn-select-subject').innerText = '-- Click to Choose Subject --';
+                document.getElementById('dynamic-inputs-container').innerHTML = '<p class="text-xs text-slate-400 text-center font-medium py-2">Select a subject first to view the correct layout.</p>';
+            }
+        }
+
+        function toggleGradeBlur() {
+            hideGrades = !hideGrades;
+            filterStudentResultsList(document.getElementById('global-search-bar')?.value || "");
+        }
+
+        function approveResult(id) {
+            let results = JSON.parse(localStorage.getItem('h_results'));
+            results = results.map(r => { if(r.id === id) r.status = 'published'; return r; });
+            localStorage.setItem('h_results', JSON.stringify(results));
+            navigate('admin');
+            filterAdminUsersList("");
+        }
+
+        function deleteUserAccount(id) {
+            if(!confirm('Are you entirely certain you want to strike this user profile completely off system indices?')) return;
+            let profiles = JSON.parse(localStorage.getItem('h_profiles'));
+            profiles = profiles.filter(p => p.id !== id);
+            localStorage.setItem('h_profiles', JSON.stringify(profiles));
+            filterAdminUsersList("");
+        }
+
+        function likePost(id) {
+            let feed = JSON.parse(localStorage.getItem('h_feed'));
+            feed = feed.map(f => { if(f.id === id) f.likes++; return f; });
+            localStorage.setItem('h_feed', JSON.stringify(feed));
+            navigate(currentUser.role);
+            initializeViewData();
+        }
+
+        function executeLogin() {
+            const id = document.getElementById('log-id').value.trim();
+            const pwd = document.getElementById('log-pwd').value;
+            const profiles = JSON.parse(localStorage.getItem('h_profiles'));
+            const match = profiles.find(p => p.id === id && p.password === pwd);
+
+            if(match) {
+                currentUser = match;
+                navigate(match.role);
+                initializeViewData();
+            } else {
+                alert('Invalid operational access token parameters.');
+            }
+        }
+
+        function initializeViewData() {
+            if (currentUser.role === 'student') filterStudentResultsList("");
+            if (currentUser.role === 'teacher') filterTeacherRegistryList("");
+            if (currentUser.role === 'admin') filterAdminUsersList("");
+        }
+
+        function executeLogout() { currentUser = null; hideGrades = true; navigate('login'); }
+        
+        // App launch sequence
+        navigate('login');
+    </script>
+</body>
+</html>
